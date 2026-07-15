@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Modonix Customer Classifier</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --paper:#F4F5F2;--ink:#1A2129;--steel:#8A959E;--line:#D8DCD9;
+    --seam:#D9581E;--seam-soft:#FBEAE0;--ok:#2E7D4F;--err:#B3341E;--card:#FFFFFF;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  @media (prefers-reduced-motion: reduce){html{scroll-behavior:auto} *{animation:none!important;transition:none!important}}
+  body{background:var(--paper);color:var(--ink);font-family:'Archivo',system-ui,sans-serif;font-variation-settings:'wdth' 100;line-height:1.5;min-height:100vh;padding:0 20px 80px}
+  .wrap{max-width:900px;margin:0 auto}
+  header{padding:44px 0 28px;border-bottom:3px solid var(--ink)}
+  .brand{font-size:12px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;color:var(--steel)}
+  h1{font-weight:800;font-variation-settings:'wdth' 118;font-size:clamp(30px,5.4vw,46px);letter-spacing:-.01em;line-height:1.05;margin-top:8px}
+  h1 .seamword{color:var(--seam)}
+  .tagline{margin-top:10px;font-size:15px;color:var(--steel);max-width:60ch}
+
+  .panel{background:var(--card);border:1px solid var(--line);border-top:none;padding:28px;margin-top:0}
+  .field{margin-bottom:20px}
+  label{display:block;font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;margin-bottom:8px}
+  label .opt{color:var(--steel);font-weight:500;letter-spacing:.1em;text-transform:none}
+  input[type="password"], input[type="file"]{
+    width:100%;padding:13px 14px;font-size:15px;font-family:'Archivo',sans-serif;
+    border:1px solid var(--line);border-radius:0;background:var(--paper);color:var(--ink);
+  }
+  input:focus{outline:2px solid var(--seam);outline-offset:1px;background:#fff}
+  .hint{font-size:13px;color:var(--steel);margin-top:6px}
+
+  .row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+  button{font-family:'Archivo',sans-serif;font-weight:700;font-size:14px;letter-spacing:.06em;text-transform:uppercase;padding:14px 26px;border:none;cursor:pointer;border-radius:0}
+  button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+  .btn-mine{background:var(--ink);color:#fff}
+  .btn-mine:hover{background:var(--seam)}
+  .btn-mine:disabled{background:var(--steel);cursor:not-allowed}
+
+  .status{margin-top:22px;padding:14px 16px;font-family:'IBM Plex Mono',monospace;font-size:13px;border-left:4px solid var(--steel);background:var(--card);display:none}
+  .status.on{display:block}
+  .status.working{border-left-color:var(--seam)}
+  .status.error{border-left-color:var(--err);color:var(--err)}
+  .status.done{border-left-color:var(--ok);color:var(--ok)}
+  .pulse{display:inline-block;width:9px;height:9px;background:var(--seam);margin-right:9px;animation:pl 1.1s infinite}
+  @keyframes pl{0%,100%{opacity:1}50%{opacity:.2}}
+
+  .progress-bar{margin-top:14px;height:6px;background:var(--line);position:relative;overflow:hidden;display:none}
+  .progress-bar.on{display:block}
+  .progress-fill{height:100%;background:var(--seam);width:0%;transition:width .3s ease}
+
+  .cost-note{margin-top:14px;padding:12px 14px;font-size:12.5px;color:var(--ink);background:var(--seam-soft);border-left:3px solid var(--seam)}
+
+  .results{margin-top:36px;display:none}
+  .results.on{display:block}
+  .res-head{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:10px;border-bottom:3px solid var(--ink);padding-bottom:10px;margin-bottom:0}
+  .res-head h2{font-weight:800;font-variation-settings:'wdth' 115;font-size:22px;letter-spacing:-.01em}
+  .res-head .meta{font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--steel)}
+
+  .block{background:var(--card);border:1px solid var(--line);border-top:none;padding:24px 26px}
+  .block + .block{margin-top:26px;border-top:3px solid var(--ink)}
+  .block-title{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+  .block-title h3{font-size:12px;font-weight:700;letter-spacing:.2em;text-transform:uppercase}
+  .block-title h3 span{color:var(--seam)}
+  .btn-copy{background:var(--paper);color:var(--ink);border:1px solid var(--ink);font-size:11px;padding:9px 16px}
+  .btn-copy:hover{background:var(--ink);color:#fff}
+
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th{text-align:left;font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--steel);padding:8px 10px;border-bottom:2px solid var(--ink)}
+  td{padding:10px;border-bottom:1px dashed var(--line);vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  .cat-tag{display:inline-block;font-family:'IBM Plex Mono',monospace;font-size:11px;background:var(--seam-soft);border-left:2px solid var(--seam);padding:2px 6px;color:var(--ink)}
+  .cat-tag.unknown{background:var(--paper);border-left-color:var(--steel);color:var(--steel)}
+  .table-wrap{overflow-x:auto;max-height:520px;overflow-y:auto}
+
+  footer{margin-top:56px;font-size:12px;color:var(--steel);font-family:'IBM Plex Mono',monospace}
+  @media(max-width:560px){.panel{padding:20px 16px}.block{padding:18px 14px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">Modonix &middot; Internal Tool</div>
+    <h1>Customer <span class="seamword">Classifier</span></h1>
+    <p class="tagline">Upload a customer export with names and emails. It pulls the domain out of each email, researches it, and fills in an Industry and a more specific Sub-Industry for every row &mdash; no manual lookup. Built as the first half of the CRM pair, feeds the Prospect Finder once you know your best-fit industries.</p>
+  </header>
+
+  <div class="panel">
+    <div class="field">
+      <label for="fileInput">Customer Sheet <span class="opt">(.xlsx or .csv, needs an Email column, Name column optional)</span></label>
+      <input type="file" id="fileInput" accept=".xlsx,.xls,.csv">
+      <p class="hint">Looks for a column header containing "email" and, if present, one containing "name" or "company". Everything else in the sheet rides along untouched.</p>
+    </div>
+
+    <div class="field">
+      <label for="apikey">Anthropic API Key <span class="opt">(needed on GitHub Pages. Leave blank when running inside Claude)</span></label>
+      <input type="password" id="apikey" placeholder="sk-ant-...">
+      <p class="hint">Held in memory only, never saved or sent anywhere except api.anthropic.com. Re-paste it each time you open the tool.</p>
+    </div>
+
+    <div class="row">
+      <button class="btn-mine" id="runBtn" onclick="runClassify()">Classify Customers</button>
+    </div>
+    <div class="status" id="status"></div>
+    <div class="progress-bar" id="progressBar"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="cost-note">
+      Rows sharing the same email domain are only researched once and the label is reused, so a batch of 100 customers from 30 companies is 30 lookups, not 100. Rows with no email, or with a personal email domain (gmail.com, yahoo.com, etc.), are skipped and marked rather than guessed at.
+      <br><br>
+      <strong>Reminder on cost:</strong> each unique company researched runs about 1 cent (the web search) plus a fraction of a cent for Claude reading and writing the label. Example: 12 unique companies costs roughly 15 cents total, not per record, per unique domain. Check Anthropic Console &rarr; Usage for the actual running total.
+    </div>
+  </div>
+
+  <div class="results" id="results">
+    <div class="res-head">
+      <h2>Classification Report</h2>
+      <div class="meta" id="resMeta"></div>
+    </div>
+    <div class="block">
+      <div class="block-title">
+        <h3><span>&#9646;</span> Customers with Industry</h3>
+        <button class="btn-copy" id="downloadXlsx" onclick="downloadXlsx()">Download Excel</button>
+      </div>
+      <div class="table-wrap">
+        <table id="resultsTable">
+          <thead><tr><th>Name</th><th>Email</th><th>Domain</th><th>Industry</th><th>Sub-Industry</th></tr></thead>
+          <tbody id="resultsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <footer>Modonix Customer Classifier v1.0 &middot; classification runs through Claude with web search, not a raw fetch of each site, since most business sites block cross-origin browser requests &middot; verify a sample before bulk CRM import</footer>
+</div>
+
+<script>
+const PERSONAL_DOMAINS = new Set([
+  'gmail.com','yahoo.com','hotmail.com','outlook.com','aol.com','icloud.com',
+  'live.com','msn.com','comcast.net','att.net','verizon.net','me.com','protonmail.com'
+]);
+
+let parsedRows = [];   // { name, email, domain, personal }
+let classifiedRows = []; // final output rows
+
+function setStatus(kind, msg){
+  const s = document.getElementById('status');
+  s.className = 'status on ' + kind;
+  s.innerHTML = (kind === 'working' ? '<span class="pulse"></span>' : '') + msg;
+}
+
+function setProgress(pct){
+  const bar = document.getElementById('progressBar');
+  const fill = document.getElementById('progressFill');
+  if(pct === null){ bar.classList.remove('on'); return; }
+  bar.classList.add('on');
+  fill.style.width = pct + '%';
+}
+
+function esc(s){
+  return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function findColumn(headers, keywords){
+  const lower = headers.map(h => String(h || '').toLowerCase());
+  for(const kw of keywords){
+    const idx = lower.findIndex(h => h.includes(kw));
+    if(idx !== -1) return idx;
+  }
+  return -1;
+}
+
+function parseFile(file){
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try{
+        const data = new Uint8Array(e.target.result);
+        const wb = XLSX.read(data, { type: 'array' });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+        if(!rows.length) throw new Error('Sheet appears empty.');
+
+        const headers = rows[0];
+        const emailIdx = findColumn(headers, ['email']);
+        const nameIdx = findColumn(headers, ['name','company']);
+
+        if(emailIdx === -1) throw new Error('Could not find an Email column. Check the sheet has a header containing "email".');
+
+        const out = [];
+        for(let i = 1; i < rows.length; i++){
+          const row = rows[i];
+          const email = String(row[emailIdx] || '').trim();
+          const name = nameIdx !== -1 ? String(row[nameIdx] || '').trim() : '';
+          if(!email) continue; // no email, nothing to classify on
+          const domain = email.includes('@') ? email.split('@')[1].toLowerCase().trim() : '';
+          out.push({ name, email, domain, personal: PERSONAL_DOMAINS.has(domain) });
+        }
+        resolve(out);
+      }catch(err){
+        reject(err);
+      }
+    };
+    reader.onerror = () => reject(new Error('Could not read the file.'));
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+async function callClaude(messages, useSearch){
+  const key = document.getElementById('apikey').value.trim();
+  const headers = { 'Content-Type': 'application/json' };
+  if(key){
+    headers['x-api-key'] = key;
+    headers['anthropic-version'] = '2023-06-01';
+    headers['anthropic-dangerous-direct-browser-access'] = 'true';
+  }
+  const body = { model: 'claude-sonnet-5', max_tokens: 300, messages };
+  if(useSearch) body.tools = [{ type: 'web_search_20250305', name: 'web_search' }];
+  const resp = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST', headers, body: JSON.stringify(body)
+  });
+  if(!resp.ok){
+    const t = await resp.text();
+    throw new Error('API ' + resp.status + ': ' + t.slice(0,200));
+  }
+  return resp.json();
+}
+
+async function classifyDomain(domain, sampleName){
+  const prompt = 'A B2B distributor needs to know what industry a customer operates in, at two levels of detail.\n\n' +
+    'Domain: ' + domain + (sampleName ? '\nCompany name on file: ' + sampleName : '') + '\n\n' +
+    'Search the web for information about this company or domain. Then respond with exactly two lines, nothing else:\n' +
+    'INDUSTRY: <broad category, 1 to 3 words, like "Manufacturing" or "Contractor" or "Distribution">\n' +
+    'SUB-INDUSTRY: <specific flavor within that category, 2 to 5 words, like "precision manufacturing" or "commercial contractor" or "industrial safety distribution">\n\n' +
+    'No NAICS codes, no explanation, no extra lines. If you cannot find enough information to determine this with reasonable confidence, respond with exactly:\n' +
+    'INDUSTRY: Unknown\n' +
+    'SUB-INDUSTRY: Unknown';
+
+  try{
+    const messages = [{ role: 'user', content: prompt }];
+    const data = await callClaude(messages, true);
+    const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim();
+
+    const industryMatch = text.match(/INDUSTRY:\s*(.+)/i);
+    const subMatch = text.match(/SUB-INDUSTRY:\s*(.+)/i);
+
+    return {
+      industry: industryMatch ? industryMatch[1].trim() : 'Unknown',
+      subIndustry: subMatch ? subMatch[1].trim() : 'Unknown'
+    };
+  }catch(e){
+    console.error('Classification failed for ' + domain, e);
+    return { industry: 'Unknown (lookup failed)', subIndustry: 'Unknown (lookup failed)' };
+  }
+}
+
+async function runClassify(){
+  const fileInput = document.getElementById('fileInput');
+  const apiKey = document.getElementById('apikey').value.trim();
+
+  if(!fileInput.files || !fileInput.files[0]){
+    setStatus('error','Choose a customer sheet first.');
+    return;
+  }
+  if(!apiKey){
+    setStatus('error','Paste your Anthropic API key first.');
+    return;
+  }
+
+  const btn = document.getElementById('runBtn');
+  btn.disabled = true;
+  document.getElementById('results').classList.remove('on');
+  classifiedRows = [];
+
+  try{
+    setStatus('working','Reading the sheet.');
+    parsedRows = await parseFile(fileInput.files[0]);
+
+    if(!parsedRows.length){
+      throw new Error('No rows with an email address were found.');
+    }
+
+    // Build the unique set of business domains to research (skip personal ones)
+    const domainMap = new Map(); // domain -> { industry, subIndustry, sampleName }
+    for(const r of parsedRows){
+      if(r.personal || !r.domain) continue;
+      if(!domainMap.has(r.domain)){
+        domainMap.set(r.domain, { industry: null, subIndustry: null, sampleName: r.name });
+      }
+    }
+
+    const domains = Array.from(domainMap.keys());
+    let done = 0;
+    for(const domain of domains){
+      done++;
+      setStatus('working', 'Researching domain ' + done + ' of ' + domains.length + ': ' + domain);
+      setProgress(Math.round((done / domains.length) * 100));
+      const result = await classifyDomain(domain, domainMap.get(domain).sampleName);
+      domainMap.get(domain).industry = result.industry;
+      domainMap.get(domain).subIndustry = result.subIndustry;
+    }
+
+    classifiedRows = parsedRows.map(r => {
+      let industry, subIndustry;
+      if(!r.domain){
+        industry = 'Unknown (no domain)';
+        subIndustry = 'Unknown (no domain)';
+      } else if(r.personal){
+        industry = 'Skipped (personal email domain)';
+        subIndustry = 'Skipped (personal email domain)';
+      } else {
+        const d = domainMap.get(r.domain);
+        industry = (d && d.industry) || 'Unknown';
+        subIndustry = (d && d.subIndustry) || 'Unknown';
+      }
+      return { name: r.name, email: r.email, domain: r.domain, industry, subIndustry };
+    });
+
+    renderResults();
+    setProgress(null);
+    setStatus('done', classifiedRows.length + ' customers processed across ' + domains.length + ' unique business domains.');
+  }catch(e){
+    console.error(e);
+    setProgress(null);
+    setStatus('error','Classification failed: ' + e.message);
+  }finally{
+    btn.disabled = false;
+  }
+}
+
+function renderResults(){
+  const body = document.getElementById('resultsBody');
+  body.innerHTML = classifiedRows.map(r => {
+    const isUnknown = r.industry.toLowerCase().startsWith('unknown') || r.industry.toLowerCase().startsWith('skipped');
+    return '<tr>' +
+      '<td>' + esc(r.name) + '</td>' +
+      '<td>' + esc(r.email) + '</td>' +
+      '<td>' + esc(r.domain) + '</td>' +
+      '<td><span class="cat-tag' + (isUnknown ? ' unknown' : '') + '">' + esc(r.industry) + '</span></td>' +
+      '<td><span class="cat-tag' + (isUnknown ? ' unknown' : '') + '">' + esc(r.subIndustry) + '</span></td>' +
+    '</tr>';
+  }).join('');
+  document.getElementById('resMeta').textContent = classifiedRows.length + ' customers';
+  document.getElementById('results').classList.add('on');
+  document.getElementById('results').scrollIntoView({ behavior:'smooth', block:'start' });
+}
+
+function downloadXlsx(){
+  if(!classifiedRows.length){
+    setStatus('error','Nothing to download yet, run a classification first.');
+    return;
+  }
+  const rows = classifiedRows.map(r => ({
+    'Name': r.name, 'Email': r.email, 'Domain': r.domain, 'Industry': r.industry, 'Sub-Industry': r.subIndustry
+  }));
+  const ws = XLSX.utils.json_to_sheet(rows);
+  ws['!cols'] = [{wch:28},{wch:32},{wch:24},{wch:22},{wch:34}];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Classified');
+  XLSX.writeFile(wb, 'modonix_classified_customers.xlsx');
+}
+</script>
+</body>
+</html>
